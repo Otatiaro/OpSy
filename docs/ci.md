@@ -5,7 +5,7 @@ matters if you are changing OpSy — where your new file has to be
 mentioned so that something actually compiles and runs it.
 
 One workflow, [`.github/workflows/ci.yml`](../.github/workflows/ci.yml),
-triggered on pushes to `master` and on pull requests targeting it. It is
+triggered on pushes to `main` and on pull requests targeting it. It is
 not triggered on pushes to other branches, so **work on a branch is not
 checked until you open the pull request**.
 

@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [main]
   pull_request:
-    branches: [master]
+    branches: [main]
 
 # Force Node.js 24 for any JavaScript actions that still ship with a
 # Node.js 20 manifest. Node.js 20 is deprecated on GitHub Actions and

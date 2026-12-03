@@ -217,8 +217,9 @@ jobs:
           --baseline tests/qemu/bench/baseline-${{ matrix.target }}.json
 
   # The same image built for a NUCLEO-H563ZI: its board code (clock, cycle
-  # counter) is compiled only there, so the job keeps it building. It needs
-  # the board to run; tests/README.md says how.
+  # counter) is compiled only there, so the job keeps it building, with the
+  # wake-up points too (OPSY_BENCH_POINTS), which only a board gives values
+  # to. It needs the board to run; tests/README.md says how.
   bench-board:
     name: Bench, board build (stm32h563zi)
     runs-on: ubuntu-latest
@@ -242,6 +243,7 @@ jobs:
           -DOPSY_TARGET=m33
           "-DOPSY_OPTIMISATION=-Os;-DNDEBUG"
           -DOPSY_BENCH_BOARD=stm32h563zi
+          -DOPSY_BENCH_POINTS=ON
 
       - name: Build
         run: cmake --build build-bench-board --target opsy_qemu_bench

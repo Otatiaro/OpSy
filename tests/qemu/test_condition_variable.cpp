@@ -7,6 +7,7 @@
  ******************************************************************************
  */
 
+#include "eventually.hpp"
 #include "qemu_test.hpp"
 
 #include <opsy.hpp>
@@ -39,9 +40,7 @@ void stop_all()
 	(void) g_waiter_a.kill();
 	(void) g_waiter_b.kill();
 	(void) g_notifier.kill();
-	for (int guard = 0; guard < 200 &&
-	     (g_waiter_a.is_started() || g_waiter_b.is_started() || g_notifier.is_started()); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return !g_waiter_a.is_started() && !g_waiter_b.is_started() && !g_notifier.is_started(); }, 200ms);
 }
 
 OPSY_QEMU_TEST(notify_one_wakes_exactly_one_of_two_waiters)
@@ -202,21 +201,21 @@ OPSY_QEMU_TEST(several_waiters_with_different_timeouts_expire_in_order)
 {
 	g_woken_a = 0;
 	g_woken_b = 0;
+	g_woken   = 0;
 
 	// Two timeouts on the same condition variable, inserted out of order into
-	// the scheduler's timeout list: the later one is started first.
-	CHECK(g_waiter_a.start([] { (void) g_condition.wait_for(40ms); g_woken_a = 1; }));
+	// the scheduler's timeout list: the later one is started first. Each
+	// records when it woke, as a rank: the verdict is the order, not how much
+	// time went by, which on the slow core is mostly starting the tasks.
+	CHECK(g_waiter_a.start([] { (void) g_condition.wait_for(40ms); g_woken_a = ++g_woken; }));
 	g_waiter_a.base_priority(opsy::task_priority::highest);
 
-	CHECK(g_waiter_b.start([] { (void) g_condition.wait_for(10ms); g_woken_b = 1; }));
+	CHECK(g_waiter_b.start([] { (void) g_condition.wait_for(10ms); g_woken_b = ++g_woken; }));
 	g_waiter_b.base_priority(opsy::task_priority::highest);
 
-	opsy::sleep_for(20ms);
-	CHECK(g_woken_b == 1);   // the shorter timeout fired
-	CHECK(g_woken_a == 0);   // the longer one has not
-
-	opsy::sleep_for(40ms);
-	CHECK(g_woken_a == 1);
+	qemu_test::eventually([] { return g_woken == 2; }, 200ms);
+	CHECK(g_woken_b == 1);   // the shorter timeout fired first
+	CHECK(g_woken_a == 2);   // the longer one after it
 
 	stop_all();
 }
@@ -348,8 +347,7 @@ OPSY_QEMU_TEST(a_task_killed_while_waiting_with_a_lock_restarts_without_it)
 	}));
 	g_waiter_a.base_priority(opsy::task_priority::highest);
 
-	for (int guard = 0; guard < 50 && g_woken != 2; ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_woken == 2; }, 50ms);
 	CHECK(g_woken == 2);
 
 	// And the lock is free for whoever takes it next.

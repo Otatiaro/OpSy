@@ -543,6 +543,26 @@ private:
 	/** @brief The running context keeps the core: cancels a switch still pending, returns @c false */
 	static bool stay();
 
+	/**
+	 * @brief Whether the last election still holds for @c ready_ as it is
+	 * @remark What an operation that skips @c do_switch relies on, and
+	 *         asserts in debug: the front of @c ready_ is running, or is
+	 *         elected with PendSV pending, or the election waits for the
+	 *         scheduler's critical section to end. Every change to @c ready_
+	 *         is followed by an election, so an operation that changed
+	 *         nothing in it finds it standing. An equal right behind the
+	 *         running task does not unsettle it: its turn comes at the next
+	 *         election, not at every operation.
+	 */
+	[[nodiscard]] static bool election_stands()
+	{
+		if (!is_started() || ready_.empty() || state_.may_need_switch_.load(std::memory_order_relaxed))
+			return true;
+		const auto* front = &ready_.front();
+		return front == state_.current_task_.load(std::memory_order_relaxed)
+			|| front == state_.next_task_.load(std::memory_order_relaxed);
+	}
+
 	/** @remark Defined in scheduler.cpp, the only caller: it needs condition_variable complete. */
 	static void __attribute__((always_inline)) systick_handler();
 
@@ -641,8 +661,13 @@ private:
 	 *         task can take it while this one sleeps. The waiter is made the
 	 *         owner here rather than left to race for it, so a task woken from
 	 *         a mutex owns it the moment it runs.
+	 * @return Whether an election is due: a waiter was made ready, or the
+	 *         owner's priority dropped and moved it. When none is, @c ready_
+	 *         is as it was and the last election stands; @c do_switch would
+	 *         only hand the core to an equal behind the owner, a turn this
+	 *         release does not give.
 	 */
-	static void release_mutex(mutex& target, task_control_block& owner);
+	[[nodiscard]] static bool release_mutex(mutex& target, task_control_block& owner);
 
 	/**
 	 * @brief Puts a task woken from a condition variable back where it belongs,

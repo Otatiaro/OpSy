@@ -7,6 +7,7 @@
  ******************************************************************************
  */
 
+#include "eventually.hpp"
 #include "qemu_test.hpp"
 
 #include <opsy.hpp>
@@ -141,8 +142,7 @@ OPSY_QEMU_TEST(two_tasks_never_hold_the_section_at_once)
 	}
 
 	g_stop = true;
-	for (int guard = 0; guard < 100 && g_contender.is_started(); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return !g_contender.is_started(); }, 100ms);
 	(void) g_contender.kill();
 
 	CHECK(g_acquired > 1);        // the loop really ran on both sides

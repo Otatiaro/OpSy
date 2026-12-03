@@ -1,13 +1,16 @@
 /**
  ******************************************************************************
  * @file    opsy_hooks.hpp
- * @brief   The bench image's hooks: timestamps along a wake-up, and the
- *          SysTick entry a sleeping task is woken from.
+ * @brief   The bench image's hooks: the SysTick entry a sleeping task is
+ *          woken from and, built with OPSY_BENCH_POINTS, timestamps along a
+ *          wake-up.
  *
  *          On the include path of the bench image only, where hooks.hpp
  *          takes it and calls the hooks it defines. What they record is in
  *          bench.cpp: bench::mark() keeps the cycle counter at a named point
- *          of the current scenario.
+ *          of the current scenario. The points run between the markers and
+ *          cost what they measure (tests/README.md says how much): an image
+ *          built with them breaks a path down, one built without times it.
  ******************************************************************************
  * @see https://github.com/Otatiaro/OpSy
  ******************************************************************************
@@ -20,6 +23,7 @@
 namespace bench
 {
 
+#ifdef OPSY_BENCH_POINTS
 /** @brief The points along an ISR-to-task wake-up that the hooks can see */
 enum class point : uint8_t
 {
@@ -32,6 +36,7 @@ enum class point : uint8_t
 };
 
 void mark(point reached);
+#endif
 void systick_entered();
 
 } // namespace bench
@@ -42,11 +47,13 @@ namespace opsy
 class hooks
 {
 public:
+	static void enter_systick() { bench::systick_entered(); }
+
+#ifdef OPSY_BENCH_POINTS
 	static void condition_variable_notify_one(condition_variable& /*condition*/) { bench::mark(bench::point::notify); }
 	static void task_ready(task_control_block& /*task*/) { bench::mark(bench::point::ready); }
 	static void enter_pend_sv() { bench::mark(bench::point::pend_sv); }
 	static void task_started(task_control_block& /*task*/) { bench::mark(bench::point::started); }
-	static void enter_systick() { bench::systick_entered(); }
 
 	/** @brief The handler the vector table holds in place of @p Routine: the same, its exit marked */
 	template<void (*Routine)()>
@@ -58,6 +65,7 @@ public:
 			bench::mark(bench::point::isr_exit);
 		};
 	}
+#endif
 };
 
 } // namespace opsy

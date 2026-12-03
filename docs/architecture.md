@@ -13,7 +13,12 @@ OpSy is a **priority-based preemptive scheduler with a single ready
 queue**. There is one hardware thread, so exactly one task runs at a
 time, and the highest-priority runnable task is always the one running.
 Tasks of equal priority take turns in the order they became ready: one
-that is preempted or woken goes behind the others, so none starves.
+that is preempted or woken goes behind the others, so none starves. The
+turn is taken at an election, and an election happens when the ready queue
+changes: a task blocks, wakes, or changes priority. An operation that
+leaves the queue as it was elects nothing, so an equal waiting behind the
+running task keeps waiting: an uncontended `mutex::unlock` is one, see
+[the shape of an operation](#service-call-or-just-masking).
 
 Everything the scheduler owns is static: there is no allocation, and
 `scheduler.cpp` is the only translation unit precisely because it holds
@@ -186,9 +191,17 @@ neither do `mutex::lock` / `unlock`, the semaphore's `acquire` /
 ```
 const auto previous = cortex_m::exchange_basepri(service_call_priority);
 ... mutate the lists ...
-do_switch();                          // pends PendSV
+if (ready_ changed)                   // a task became ready, left, or moved
+    do_switch();                      // pends PendSV
 cortex_m::exchange_basepri(previous); // PendSV is taken within a few instructions
 ```
+
+The election is skipped when nothing in `ready_` moved: `wake_one` with
+nobody waiting, a tick that woke no one, a priority change that cannot
+preempt, an uncontended `unlock`. That relies on every change to `ready_`
+being followed by an election, or by `may_need_switch_` under the
+scheduler's critical section; `election_stands()` asserts it in debug
+wherever an election is skipped.
 
 `exchange_basepri` moves the mask without a barrier, both ways: the
 ARMv7-M ARM (B5.2.3) has a raise take effect on the next instruction, and

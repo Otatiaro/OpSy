@@ -215,7 +215,10 @@ target_include_directories(opsy_qemu_priority PRIVATE ${CMAKE_CURRENT_SOURCE_DIR
 # is the one scheduler.cpp sees in this target and in no other. Under QEMU,
 # bench/profile.py counts the instructions between the markers from the
 # execution trace; on a board (-DOPSY_BENCH_BOARD=stm32h563zi) the markers
-# read the cycle counter and the image prints cycles.
+# read the cycle counter and the image prints cycles. -DOPSY_BENCH_POINTS=ON
+# adds the timestamps along a wake-up, which run inside the measure: the
+# baselines are taken without them.
+option(OPSY_BENCH_POINTS "Timestamps along a wake-up in the bench image, inside the measure" OFF)
 add_executable(opsy_qemu_bench
     ${OPSY_ROOT}/scheduler.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/startup.cpp
@@ -225,6 +228,12 @@ add_executable(opsy_qemu_bench
 if(DEFINED OPSY_BENCH_BOARD)
     set(OPSY_LINKER_SCRIPT_PATH ${CMAKE_CURRENT_SOURCE_DIR}/bench/${OPSY_BENCH_BOARD}.ld)
     target_compile_definitions(opsy_qemu_bench PRIVATE OPSY_BENCH_BOARD)
+endif()
+if(OPSY_BENCH_POINTS)
+    if(NOT DEFINED OPSY_BENCH_BOARD)
+        message(WARNING "OPSY_BENCH_POINTS without OPSY_BENCH_BOARD: QEMU has no cycle counter, every point reads 0")
+    endif()
+    target_compile_definitions(opsy_qemu_bench PRIVATE OPSY_BENCH_POINTS)
 endif()
 
 opsy_qemu_image(opsy_qemu_bench)

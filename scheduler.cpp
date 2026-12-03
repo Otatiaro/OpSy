@@ -174,9 +174,14 @@ inline void scheduler::systick_handler()
 	}
 
 	if(dirty)
+	{
 		hook::exit_systick(do_switch());
+	}
 	else
+	{
+		assert(election_stands());
 		hook::exit_systick(false);
+	}
 }
 
 bool scheduler::stay()
@@ -344,6 +349,10 @@ void scheduler::wake_one(condition_variable& condition)
 		wake(task, condition);
 		do_switch(); // ask for a switch if needed (released a task with higher priority)
 	}
+	else
+	{
+		assert(election_stands());
+	}
 
 	cortex_m::exchange_basepri(previous);
 }
@@ -374,7 +383,7 @@ void scheduler::take_mutex(mutex& target, task_control_block& task)
 	hook::mutex_taken(target, task);
 }
 
-void scheduler::release_mutex(mutex& target, task_control_block& owner)
+bool scheduler::release_mutex(mutex& target, task_control_block& owner)
 {
 	assert(target.owner_ == &owner);
 
@@ -382,15 +391,18 @@ void scheduler::release_mutex(mutex& target, task_control_block& owner)
 	target.owner_ = nullptr;
 	hook::mutex_released(target, owner);
 
-	hand_over(target);
+	const bool woke = hand_over(target);
 
 	// Releasing may drop an inherited priority — though not necessarily to the
 	// base one, if another held mutex still has waiters of its own. The owner
 	// runs, so it is in ready_, where its place follows its priority.
 	const auto inherited = owner.priority_;
 	recompute_priority(owner);
-	if (owner.priority_ != inherited)
-		requeue(owner);
+	if (owner.priority_ == inherited)
+		return woke;
+
+	requeue(owner);
+	return true;
 }
 
 bool scheduler::hand_over(mutex& released)
@@ -558,9 +570,12 @@ void scheduler::update_priority(task_control_block& task, task_priority new_prio
 		{
 			// Blocked on a mutex: its place among the waiters moves, and the
 			// holder may now owe it more than before, which the chain has to
-			// hear.
+			// hear. A holder raised that way may be ready and come to outrank
+			// the running task: it takes the core now, not at whatever
+			// election comes next.
 			requeue(task);
 			inherit_priority(*task.blocked_on_->owner_, task.priority_);
+			may_preempt = true;
 		}
 		else if(task.is_ready())
 		{
@@ -584,6 +599,8 @@ void scheduler::update_priority(task_control_block& task, task_priority new_prio
 	// switch pends has no handler of OpSy's to land in yet.
 	if (may_preempt && is_started())
 		do_switch();
+	else
+		assert(election_stands());
 
 	cortex_m::exchange_basepri(previous);
 }
@@ -863,7 +880,7 @@ bool scheduler::wait_call(condition_variable& condition, duration timeout)
 		// A real release, waiter and all: another task must be able to
 		// take it while this one sleeps, which is the whole point of
 		// waiting with a mutex held.
-		release_mutex(**held, *current);
+		(void) release_mutex(**held, *current); // the task blocks: suspend_waiting elects anyway
 		hook::mutex_stored_for_task(*current);
 	}
 

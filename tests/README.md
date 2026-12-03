@@ -168,6 +168,16 @@ case that passes at one speed and not the other depends on how much work a
 task gets through per tick, not on what the scheduler decides, and has to
 be written against an event instead.
 
+Where a case waits for other tasks to make progress they only publish in a
+variable, it calls `qemu_test::eventually(done, budget)` (`eventually.hpp`)
+rather than a loop of its own. It looks every `poll_period`, 5 ms: on the
+slow core at `-O0` a 1 ms sleep costs the runner most of the two ticks it
+spans, and a lower task woken right after the switch to it got nothing
+left, period after period, decided by where the tick fell and so by the
+size of the code. A helper that waits for the runner while raised above
+it, by inheritance, waits on a semaphore: polling, it would starve the one
+task that can release it.
+
 Cases run back to back on one runner task, so each must leave the system
 as it found it: no task left started, no mutex left locked. The runner
 raises itself to `task_priority::high` once running; tasks start at
@@ -200,8 +210,12 @@ read the DWT cycle counter and the image prints cycles, which is where
 exception entry and return, barriers and the memory system show up;
 `-DOPSY_BENCH_BOARD=stm32h563zi` builds it for a NUCLEO-H563ZI, clock
 brought to 250 MHz in the image, and `probe-rs run` flashes it and prints
-its semihosting output. The image's own `opsy_hooks.hpp`, on its include
-path alone, timestamps the points along a wake-up that only OpSy sees.
+its semihosting output. Built with `-DOPSY_BENCH_POINTS=ON`, the image's
+own `opsy_hooks.hpp`, on its include path alone, timestamps the points along
+a wake-up that only OpSy sees and prints them on a `POINTS` line. Those
+timestamps run between the markers and cost 100 to 130 cycles a wake-up on a
+Cortex-M33: the baselines, and any figure set against another kernel, come
+from the image built without them.
 
 ```sh
 cmake -S tests/qemu -B build-bench -G Ninja \

@@ -228,9 +228,12 @@ inline void mutex::unlock()
 	assert(owner_ == scheduler::current_task()); // std::mutex calls this UB
 
 	// A woken waiter may outrank us, or a dropped priority put us behind an
-	// equal; nothing else changes the election, which stands as it was.
+	// equal. Otherwise ready_ is as it was, and so is the election: an equal
+	// behind us gets no turn from an uncontended unlock.
 	if (scheduler::release_mutex(*this, *scheduler::current_task()))
 		scheduler::do_switch();
+	else
+		assert(scheduler::election_stands());
 
 	cortex_m::exchange_basepri(previous);
 }

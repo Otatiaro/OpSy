@@ -246,6 +246,12 @@ Locks may be released in any order, a task may hold several at once, and
 most important task waiting behind it, so a middle-priority task cannot
 starve it — the classic priority inversion.
 
+`unlock()` switches only when the release changes who should run: a
+waiter handed the mutex, or the holder dropping the priority it was lent.
+An uncontended unlock does not yield, not even to a task of equal priority:
+a loop that locks and unlocks around its work keeps the CPU until it
+blocks, sleeps, or something more important wakes.
+
 Not recursive, like `std::mutex`. Locking one you already hold, unlocking
 one you do not own, and destroying a held one each trip an assert in
 debug and cost nothing in release.

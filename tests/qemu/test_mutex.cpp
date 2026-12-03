@@ -1152,4 +1152,50 @@ OPSY_QEMU_TEST(a_holder_that_kills_its_waiter_gives_way_to_what_now_outranks_it)
 	CHECK(!g_a.is_locked());
 }
 
+// Raising a task blocked on a mutex raises the holder through inheritance. A
+// holder that is ready, not running, can come to outrank the running task
+// that way, and must take the core from it there and then -- not at the next
+// election, which nothing in the raise itself asked for.
+
+OPSY_QEMU_TEST(raising_a_blocked_waiter_lets_its_raised_holder_preempt_at_once)
+{
+	g_low_ran = 0;
+	g_high_ran = 0;
+	(void) g_go.try_acquire();
+
+	CHECK(g_low.start([]
+	{
+		g_a.lock();
+		g_low_ran = 1;
+		g_go.acquire();          // ready again from here, below the runner
+		g_a.unlock();            // hands A to the raised waiter, which runs first
+		g_low_ran = 2;
+	}));
+	g_low.base_priority(opsy::task_priority::low);
+	qemu_test::eventually([] { return g_low_ran != 0; }, 50ms);
+	CHECK(g_low_ran == 1);
+
+	// The waiter blocks on A at normal, which the holder inherits.
+	CHECK(g_high.start([] { g_a.lock(); g_high_ran = 1; g_a.unlock(); }));
+	g_high.base_priority(opsy::task_priority::normal);
+	opsy::sleep_for(5ms);
+	CHECK(g_high_ran == 0);
+
+	// The holder ready at normal, below the runner: nobody switches.
+	g_go.release();
+	CHECK(g_low_ran == 1);
+
+	// Raised to highest, the waiter lends it to the holder, which preempts the
+	// runner and unlocks; the waiter runs, all before the raise returns. The
+	// holder, back at low, finishes once the runner waits.
+	g_high.base_priority(opsy::task_priority::highest);
+	CHECK(g_high_ran == 1);
+	CHECK(g_low_ran == 1);
+	qemu_test::eventually([] { return g_low_ran == 2; }, 50ms);
+	CHECK(g_low_ran == 2);
+
+	stop_all();
+	CHECK(!g_a.is_locked());
+}
+
 } // namespace

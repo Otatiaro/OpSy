@@ -176,7 +176,10 @@ inline void scheduler::systick_handler()
 	if(dirty)
 		hook::exit_systick(do_switch());
 	else
+	{
+		assert(election_stands());
 		hook::exit_systick(false);
+	}
 }
 
 bool scheduler::stay()
@@ -344,6 +347,8 @@ void scheduler::wake_one(condition_variable& condition)
 		wake(task, condition);
 		do_switch(); // ask for a switch if needed (released a task with higher priority)
 	}
+	else
+		assert(election_stands());
 
 	cortex_m::exchange_basepri(previous);
 }
@@ -561,9 +566,12 @@ void scheduler::update_priority(task_control_block& task, task_priority new_prio
 		{
 			// Blocked on a mutex: its place among the waiters moves, and the
 			// holder may now owe it more than before, which the chain has to
-			// hear.
+			// hear. A holder raised that way may be ready and come to outrank
+			// the running task: it takes the core now, not at whatever
+			// election comes next.
 			requeue(task);
 			inherit_priority(*task.blocked_on_->owner_, task.priority_);
+			may_preempt = true;
 		}
 		else if(task.is_ready())
 		{
@@ -587,6 +595,8 @@ void scheduler::update_priority(task_control_block& task, task_priority new_prio
 	// switch pends has no handler of OpSy's to land in yet.
 	if (may_preempt && is_started())
 		do_switch();
+	else
+		assert(election_stands());
 
 	cortex_m::exchange_basepri(previous);
 }

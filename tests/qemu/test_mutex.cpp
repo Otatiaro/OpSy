@@ -12,6 +12,7 @@
  ******************************************************************************
  */
 
+#include "eventually.hpp"
 #include "qemu_test.hpp"
 
 #include <opsy.hpp>
@@ -89,8 +90,7 @@ void wait_at_gate()
 
 bool open_gate_when(int expected)
 {
-	for (int guard = 0; guard < 400 && g_at_gate < expected; ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([expected] { return g_at_gate >= expected; }, 400ms);
 	if (g_at_gate != expected)
 		return false;
 	g_at_gate = 0;
@@ -123,10 +123,8 @@ void stop_all()
 	(void) g_middle.kill();
 	(void) g_high.kill();
 	(void) g_observer.kill();
-	for (int guard = 0; guard < 200 &&
-	     (g_low.is_started() || g_middle.is_started() || g_high.is_started()
-	      || g_observer.is_started()); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return !g_low.is_started() && !g_middle.is_started() && !g_high.is_started()
+	                                  && !g_observer.is_started(); }, 200ms);
 	g_stop = false;
 }
 
@@ -340,7 +338,7 @@ OPSY_QEMU_TEST(a_holder_is_raised_while_a_more_important_task_waits)
 		g_a.lock();
 		g_low_ran = 1;
 		while (!g_stop)
-			opsy::sleep_for(1ms);
+			opsy::sleep_for(qemu_test::poll_period);   // may be raised above the runner: see eventually.hpp
 		g_a.unlock();
 		g_low_ran = 2;
 	}));
@@ -393,8 +391,7 @@ OPSY_QEMU_TEST(a_middle_priority_task_cannot_starve_a_raised_holder)
 	}));
 	g_low.base_priority(opsy::task_priority::low);
 
-	for (int guard = 0; guard < 50 && g_low_ran == 0; ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_low_ran != 0; }, 50ms);
 	CHECK(g_low_ran == 1);
 
 	// High blocks on the mutex: the holder inherits its priority.
@@ -440,7 +437,7 @@ OPSY_QEMU_TEST(killing_a_holder_releases_its_mutexes_and_wakes_the_waiters)
 		g_a.lock();
 		g_b.lock();
 		while (!g_stop)
-			opsy::sleep_for(1ms);
+			opsy::sleep_for(qemu_test::poll_period);   // may be raised above the runner: see eventually.hpp
 	}));
 	g_low.base_priority(opsy::task_priority::low);
 
@@ -497,7 +494,7 @@ OPSY_QEMU_TEST(a_priority_change_is_not_lost_while_the_task_is_boosted)
 		g_a.lock();
 		g_low_ran = 1;
 		while (!g_stop)
-			opsy::sleep_for(1ms);
+			opsy::sleep_for(qemu_test::poll_period);   // may be raised above the runner: see eventually.hpp
 		g_a.unlock();
 	}));
 	g_low.base_priority(opsy::task_priority::low);
@@ -552,8 +549,7 @@ OPSY_QEMU_TEST(lowering_a_boosted_holder_does_not_drop_its_inherited_priority)
 	}));
 	g_low.base_priority(opsy::task_priority::low);
 
-	for (int guard = 0; guard < 50 && g_low_ran == 0; ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_low_ran != 0; }, 50ms);
 	CHECK(g_low_ran == 1);
 	CHECK(g_a.is_locked());
 
@@ -591,8 +587,7 @@ OPSY_QEMU_TEST(lowering_a_boosted_holder_does_not_drop_its_inherited_priority)
 
 	CHECK(open_gate_when(2));     // holder and observer, released together
 
-	for (int guard = 0; guard < 400 && g_order_index == 0; ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_order_index != 0; }, 400ms);
 
 	// The verdict: the holder ran before the observer, so it still had the
 	// waiter's priority when the gate released them both.
@@ -603,8 +598,7 @@ OPSY_QEMU_TEST(lowering_a_boosted_holder_does_not_drop_its_inherited_priority)
 	// its own priority once it released the mutex, gets a turn to finish.
 	g_stop = true;
 
-	for (int guard = 0; guard < 400 && (g_low_ran != 2 || g_high_ran != 1); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_low_ran == 2 && g_high_ran == 1; }, 400ms);
 
 	CHECK(g_low_ran == 2);
 	CHECK(g_high_ran == 1);
@@ -651,7 +645,7 @@ OPSY_QEMU_TEST(killing_a_holder_runs_the_woken_waiter_immediately)
 	{
 		g_a.lock();
 		while (!g_stop)
-			opsy::sleep_for(1ms);
+			opsy::sleep_for(qemu_test::poll_period);   // may be raised above the runner: see eventually.hpp
 	}));
 	g_low.base_priority(opsy::task_priority::low);
 	opsy::sleep_for(5ms);
@@ -772,8 +766,7 @@ OPSY_QEMU_TEST(priority_inheritance_travels_along_a_chain_of_mutexes)
 	}));
 	g_low.base_priority(opsy::task_priority::lowest);
 
-	for (int guard = 0; guard < 50 && g_low_ran == 0; ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_low_ran != 0; }, 50ms);
 	CHECK(g_low_ran == 1);
 	CHECK(g_a.is_locked());
 
@@ -791,8 +784,7 @@ OPSY_QEMU_TEST(priority_inheritance_travels_along_a_chain_of_mutexes)
 	}));
 	g_middle.base_priority(opsy::task_priority::low);
 
-	for (int guard = 0; guard < 50 && g_middle_ran == 0; ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_middle_ran != 0; }, 50ms);
 	CHECK(g_middle_ran == 1);   // took B, and is now blocked on A
 	CHECK(g_b.is_locked());
 
@@ -827,8 +819,7 @@ OPSY_QEMU_TEST(priority_inheritance_travels_along_a_chain_of_mutexes)
 	CHECK(open_gate_when(2));    // bottom and observer, released together
 
 	// Wait for the first step to be recorded, which is what decides the case.
-	for (int guard = 0; guard < 400 && g_order_index == 0; ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_order_index != 0; }, 400ms);
 
 	// The verdict: bottom ran before the observer, so it was ordered at top's
 	// priority -- two links up the chain -- and not at middle's.
@@ -841,9 +832,7 @@ OPSY_QEMU_TEST(priority_inheritance_travels_along_a_chain_of_mutexes)
 	// another turn and could not report that they finished.
 	g_stop = true;
 
-	for (int guard = 0; guard < 400 &&
-	     (g_low_ran != 2 || g_middle_ran != 2 || g_high_ran != 1); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_low_ran == 2 && g_middle_ran == 2 && g_high_ran == 1; }, 400ms);
 
 	CHECK(g_low_ran == 2);       // bottom released A
 	CHECK(g_middle_ran == 2);    // middle took A, then released both
@@ -889,12 +878,7 @@ OPSY_QEMU_TEST(releasing_one_of_two_held_mutexes_keeps_the_boost_the_other_owes)
 	}));
 	g_low.base_priority(opsy::task_priority::lowest);
 
-	// Polled every 5 ms, not every 1: on the slow core at -O0 a 1 ms sleep
-	// costs most of the two ticks it spans, and the holder, the only other
-	// task, got none of what was left once the wake-up fell right after the
-	// switch to it.
-	for (int guard = 0; guard < 10 && g_low_ran == 0; ++guard)
-		opsy::sleep_for(5ms);
+	qemu_test::eventually([] { return g_low_ran != 0; }, 50ms);
 	CHECK(g_low_ran == 1);
 	CHECK(g_a.is_locked());
 	CHECK(g_b.is_locked());
@@ -928,8 +912,7 @@ OPSY_QEMU_TEST(releasing_one_of_two_held_mutexes_keeps_the_boost_the_other_owes)
 
 	CHECK(open_gate_when(2));    // holder and observer, released together
 
-	for (int guard = 0; guard < 400 && g_order_index == 0; ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_order_index != 0; }, 400ms);
 
 	// The holder ran to the end of its work before the observer got a turn,
 	// so releasing A did not cost it the priority B owed it.
@@ -940,8 +923,7 @@ OPSY_QEMU_TEST(releasing_one_of_two_held_mutexes_keeps_the_boost_the_other_owes)
 	// its own priority once it released B, can report that it finished.
 	g_stop = true;
 
-	for (int guard = 0; guard < 400 && (g_low_ran != 2 || g_high_ran != 1); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_low_ran == 2 && g_high_ran == 1; }, 400ms);
 
 	CHECK(g_low_ran == 2);
 	CHECK(g_high_ran == 1);
@@ -998,8 +980,7 @@ OPSY_QEMU_TEST(a_waiter_raised_by_inheritance_is_the_one_notify_one_wakes)
 	}));
 	g_low.base_priority(opsy::task_priority::low);
 
-	for (int guard = 0; guard < 50 && g_low_ran == 0; ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_low_ran != 0; }, 50ms);
 	CHECK(g_low_ran == 1);
 	CHECK(g_a.is_locked());
 
@@ -1013,8 +994,7 @@ OPSY_QEMU_TEST(a_waiter_raised_by_inheritance_is_the_one_notify_one_wakes)
 	}));
 	g_middle.base_priority(opsy::task_priority::normal);
 
-	for (int guard = 0; guard < 50 && g_middle_ran == 0; ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_middle_ran != 0; }, 50ms);
 	CHECK(g_middle_ran == 1);
 
 	// The most important task blocks on A, raising the holder above the other
@@ -1028,15 +1008,13 @@ OPSY_QEMU_TEST(a_waiter_raised_by_inheritance_is_the_one_notify_one_wakes)
 	// One notification: it goes to the holder, now the most important waiter.
 	g_waiters.notify_one();
 
-	for (int guard = 0; guard < 200 && g_order_index == 0; ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_order_index != 0; }, 200ms);
 	CHECK(g_order_index >= 1);
 	CHECK(g_order[0] == 1);
 
 	// Release whoever is still waiting, and let everything finish.
 	g_waiters.notify_all();
-	for (int guard = 0; guard < 200 && (g_low_ran != 2 || g_middle_ran != 2 || g_high_ran != 1); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_low_ran == 2 && g_middle_ran == 2 && g_high_ran == 1; }, 200ms);
 	CHECK(g_low_ran == 2);
 	CHECK(g_middle_ran == 2);
 	CHECK(g_high_ran == 1);
@@ -1068,8 +1046,7 @@ OPSY_QEMU_TEST(a_waiter_dropped_by_a_kill_is_no_longer_the_one_notify_one_wakes)
 	}));
 	g_low.base_priority(opsy::task_priority::low);
 
-	for (int guard = 0; guard < 50 && g_low_ran == 0; ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_low_ran != 0; }, 50ms);
 	CHECK(g_low_ran == 1);
 
 	CHECK(g_middle.start([]
@@ -1081,8 +1058,7 @@ OPSY_QEMU_TEST(a_waiter_dropped_by_a_kill_is_no_longer_the_one_notify_one_wakes)
 	}));
 	g_middle.base_priority(opsy::task_priority::normal);
 
-	for (int guard = 0; guard < 50 && g_middle_ran == 0; ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_middle_ran != 0; }, 50ms);
 	CHECK(g_middle_ran == 1);
 
 	// Raised by the task blocked on A, then dropped again when it is killed.
@@ -1096,14 +1072,12 @@ OPSY_QEMU_TEST(a_waiter_dropped_by_a_kill_is_no_longer_the_one_notify_one_wakes)
 	// One notification: the holder is back below the other waiter.
 	g_waiters.notify_one();
 
-	for (int guard = 0; guard < 200 && g_order_index == 0; ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_order_index != 0; }, 200ms);
 	CHECK(g_order_index >= 1);
 	CHECK(g_order[0] == 2);
 
 	g_waiters.notify_all();
-	for (int guard = 0; guard < 200 && (g_low_ran != 2 || g_middle_ran != 2); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_low_ran == 2 && g_middle_ran == 2; }, 200ms);
 	CHECK(g_low_ran == 2);
 	CHECK(g_middle_ran == 2);
 
@@ -1111,7 +1085,13 @@ OPSY_QEMU_TEST(a_waiter_dropped_by_a_kill_is_no_longer_the_one_notify_one_wakes)
 	CHECK(!g_a.is_locked());
 }
 
-std::atomic<bool> g_go = false;
+/**
+ * @brief The runner lets the holder go on
+ * @remark A semaphore, not a flag polled with sleeps: the holder waits for it
+ *         raised to the waiter's priority, above the runner, and a raised
+ *         task that polls takes the core from the one task that can let it go.
+ */
+opsy::binary_semaphore g_go{0};
 
 OPSY_QEMU_TEST(a_holder_that_kills_its_waiter_gives_way_to_what_now_outranks_it)
 {
@@ -1119,7 +1099,7 @@ OPSY_QEMU_TEST(a_holder_that_kills_its_waiter_gives_way_to_what_now_outranks_it)
 	g_low_ran = 0;
 	g_high_ran = 0;
 	g_observer_ran = 0;
-	g_go = false;
+	(void) g_go.try_acquire();   // drained, should a failed run have left it released
 	g_stop = false;
 
 	// The holder, raised by the waiter, starts a task between its own priority
@@ -1129,8 +1109,7 @@ OPSY_QEMU_TEST(a_holder_that_kills_its_waiter_gives_way_to_what_now_outranks_it)
 	{
 		g_a.lock();
 		g_low_ran = 1;
-		while (!g_go)
-			opsy::sleep_for(1ms);
+		g_go.acquire();
 
 		(void) g_observer.start([]
 		{
@@ -1149,8 +1128,7 @@ OPSY_QEMU_TEST(a_holder_that_kills_its_waiter_gives_way_to_what_now_outranks_it)
 	}));
 	g_low.base_priority(opsy::task_priority::low);
 
-	for (int guard = 0; guard < 50 && g_low_ran == 0; ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_low_ran != 0; }, 50ms);
 	CHECK(g_low_ran == 1);
 
 	CHECK(g_high.start([] { g_a.lock(); g_high_ran = 1; g_a.unlock(); }));
@@ -1158,17 +1136,15 @@ OPSY_QEMU_TEST(a_holder_that_kills_its_waiter_gives_way_to_what_now_outranks_it)
 	opsy::sleep_for(5ms);
 	CHECK(g_high_ran == 0);
 
-	g_go = true;
-	for (int guard = 0; guard < 200 && g_order_index == 0; ++guard)
-		opsy::sleep_for(1ms);
+	g_go.release();
+	qemu_test::eventually([] { return g_order_index != 0; }, 200ms);
 
 	// The observer ran before the holder got past the kill.
 	CHECK(g_order_index >= 1);
 	CHECK(g_order[0] == 2);
 
 	g_stop = true;
-	for (int guard = 0; guard < 200 && g_low_ran != 2; ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_low_ran == 2; }, 200ms);
 	CHECK(g_low_ran == 2);
 	CHECK(g_high_ran == 0);   // killed while blocked, never got A
 

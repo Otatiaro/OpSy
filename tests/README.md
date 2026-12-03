@@ -168,6 +168,16 @@ case that passes at one speed and not the other depends on how much work a
 task gets through per tick, not on what the scheduler decides, and has to
 be written against an event instead.
 
+Where a case waits for other tasks to make progress they only publish in a
+variable, it calls `qemu_test::eventually(done, budget)` (`eventually.hpp`)
+rather than a loop of its own. It looks every `poll_period`, 5 ms: on the
+slow core at `-O0` a 1 ms sleep costs the runner most of the two ticks it
+spans, and a lower task woken right after the switch to it got nothing
+left, period after period, decided by where the tick fell and so by the
+size of the code. A helper that waits for the runner while raised above
+it, by inheritance, waits on a semaphore: polling, it would starve the one
+task that can release it.
+
 Cases run back to back on one runner task, so each must leave the system
 as it found it: no task left started, no mutex left locked. The runner
 raises itself to `task_priority::high` once running; tasks start at

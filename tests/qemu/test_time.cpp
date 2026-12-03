@@ -7,6 +7,7 @@
  ******************************************************************************
  */
 
+#include "eventually.hpp"
 #include "qemu_test.hpp"
 
 #include <opsy.hpp>
@@ -28,8 +29,7 @@ void stop_all()
 {
 	g_stop = true;
 	(void) g_reader.kill();
-	for (int guard = 0; guard < 200 && g_reader.is_started(); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return !g_reader.is_started(); }, 200ms);
 	g_stop = false;
 }
 

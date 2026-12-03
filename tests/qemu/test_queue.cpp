@@ -13,6 +13,7 @@
  ******************************************************************************
  */
 
+#include "eventually.hpp"
 #include "qemu_test.hpp"
 
 #include <opsy.hpp>
@@ -36,8 +37,7 @@ void stop_all()
 {
 	(void) g_consumer.kill();
 	(void) g_producer.kill();
-	for (int guard = 0; guard < 200 && (g_consumer.is_started() || g_producer.is_started()); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return !g_consumer.is_started() && !g_producer.is_started(); }, 200ms);
 }
 
 // An interrupt at the most urgent priority OpSy may be called from, running
@@ -221,8 +221,7 @@ OPSY_QEMU_TEST(an_interrupt_handler_feeds_a_waiting_task)
 	for (int i = 0; i < 6; ++i)
 		fire();
 
-	for (int guard = 0; guard < 50 && g_got != 6; ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_got == 6; }, 50ms);
 	CHECK(g_got == 6);
 	for (std::size_t i = 0; i < 6; ++i)
 		CHECK(g_values[i] == 100U + static_cast<uint32_t>(i));
@@ -343,8 +342,7 @@ OPSY_QEMU_TEST(work_posted_by_an_interrupt_handler_runs_in_a_task)
 	fire();
 	fire();
 
-	for (int guard = 0; guard < 50 && g_jobs_done != 3; ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_jobs_done == 3; }, 50ms);
 	CHECK(g_jobs_done == 3);
 
 	g_isr_body = nullptr;

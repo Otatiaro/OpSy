@@ -9,6 +9,7 @@
  ******************************************************************************
  */
 
+#include "eventually.hpp"
 #include "qemu_test.hpp"
 
 #include <opsy.hpp>
@@ -53,9 +54,7 @@ void stop_all()
 	(void) g_first.kill();
 	(void) g_second.kill();
 	(void) g_third.kill();
-	for (int guard = 0; guard < 200 &&
-	     (g_first.is_started() || g_second.is_started() || g_third.is_started()); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return !g_first.is_started() && !g_second.is_started() && !g_third.is_started(); }, 200ms);
 	while (g_semaphore.try_acquire()) {}
 }
 
@@ -139,8 +138,7 @@ OPSY_QEMU_TEST(an_interrupt_handler_releasing_wakes_a_waiting_task)
 	CHECK(g_acquired == 0);
 
 	qemu_test::raise(g_irq);
-	for (int guard = 0; guard < 50 && g_acquired == 0; ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_acquired != 0; }, 50ms);
 	CHECK(g_acquired == 1);
 	CHECK(!g_semaphore.try_acquire());
 
@@ -227,14 +225,12 @@ OPSY_QEMU_TEST(a_release_of_several_lets_as_many_waiters_through)
 	// Waits on the waiters in steps of several ticks: on the slow core at
 	// -O0, waking every tick would leave them no time to run.
 	g_semaphore.release(2);
-	for (int guard = 0; guard < 20 && g_order_index < 2; ++guard)
-		opsy::sleep_for(5ms);
+	qemu_test::eventually([] { return g_order_index >= 2; }, 100ms);
 	CHECK(g_order_index == 2);     // two through, one still waiting
 	CHECK(!g_semaphore.try_acquire());
 
 	g_semaphore.release();
-	for (int guard = 0; guard < 20 && g_order_index < 3; ++guard)
-		opsy::sleep_for(5ms);
+	qemu_test::eventually([] { return g_order_index >= 3; }, 100ms);
 	CHECK(g_order_index == 3);
 
 	stop_all();

@@ -17,6 +17,7 @@
  ******************************************************************************
  */
 
+#include "eventually.hpp"
 #include "qemu_test.hpp"
 
 #include <opsy.hpp>
@@ -67,10 +68,11 @@ bool changes_of(const opsy::task_control_block& task, std::initializer_list<task
 	return wanted == expected.end();
 }
 
+/** @remark Polled at the suite's period: the holder may wait here raised above the runner, which alone moves the step */
 void wait_for_step(int step)
 {
 	while (g_step < step)
-		opsy::sleep_for(1ms);
+		opsy::sleep_for(qemu_test::poll_period);
 }
 
 /** @brief Takes both mutexes, gives back g_a at step 1 and g_b at step 2 */
@@ -95,8 +97,7 @@ void stop_all()
 	(void) g_holder.kill();
 	(void) g_first.kill();
 	(void) g_second.kill();
-	for (int guard = 0; guard < 200 && (g_holder.is_started() || g_first.is_started() || g_second.is_started()); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return !g_holder.is_started() && !g_first.is_started() && !g_second.is_started(); }, 200ms);
 	g_step = 0;
 	g_holder_state = 0;
 }
@@ -107,8 +108,7 @@ bool start_holder(task_priority priority)
 	if (!g_holder.start(hold_both))
 		return false;
 	g_holder.base_priority(priority);
-	for (int guard = 0; guard < 200 && g_holder_state != 1; ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return g_holder_state == 1; }, 200ms);
 	return g_holder_state == 1;
 }
 

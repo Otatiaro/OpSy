@@ -11,6 +11,7 @@
  ******************************************************************************
  */
 
+#include "eventually.hpp"
 #include "qemu_test.hpp"
 
 #include <opsy.hpp>
@@ -35,8 +36,7 @@ std::atomic<int> g_second_ran = 0;
 void ensure_stopped(opsy::task<1024>& task)
 {
 	(void) task.kill();
-	for (int guard = 0; guard < 100 && task.is_started(); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([&task] { return !task.is_started(); }, 100ms);
 }
 
 // ───────────────────────────── basic liveness ──────────────────────────────
@@ -322,8 +322,7 @@ OPSY_QEMU_TEST(a_task_that_returns_terminates_itself)
 	CHECK(g_helper_ran == 1);
 
 	// Returning from the entry callback must unwind through terminate_task.
-	for (int guard = 0; guard < 100 && g_helper.is_started(); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return !g_helper.is_started(); }, 100ms);
 	CHECK(!g_helper.is_started());
 
 	// And the slot must be reusable.

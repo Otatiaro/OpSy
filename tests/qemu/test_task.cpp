@@ -7,6 +7,7 @@
  ******************************************************************************
  */
 
+#include "eventually.hpp"
 #include "qemu_test.hpp"
 
 #include <opsy.hpp>
@@ -46,9 +47,7 @@ void stop_all()
 	(void) g_alpha.kill();
 	(void) g_beta.kill();
 	(void) g_gamma.kill();
-	for (int guard = 0; guard < 200 &&
-	     (g_alpha.is_started() || g_beta.is_started() || g_gamma.is_started()); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return !g_alpha.is_started() && !g_beta.is_started() && !g_gamma.is_started(); }, 200ms);
 	g_stop = false;
 }
 
@@ -185,8 +184,7 @@ OPSY_QEMU_TEST(a_task_slot_can_be_restarted_many_times)
 		g_alpha.base_priority(opsy::task_priority::highest);
 		CHECK(g_alpha_ran == 1);
 
-		for (int guard = 0; guard < 100 && g_alpha.is_started(); ++guard)
-			opsy::sleep_for(1ms);
+		qemu_test::eventually([] { return !g_alpha.is_started(); }, 100ms);
 		CHECK(!g_alpha.is_started());
 	}
 }
@@ -270,8 +268,7 @@ OPSY_QEMU_TEST(a_task_stops_itself_when_a_stop_is_requested)
 
 	// It leaves the loop, runs to the end of its entry callback, and
 	// terminates itself.
-	for (int guard = 0; guard < 200 && g_alpha.is_started(); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return !g_alpha.is_started(); }, 200ms);
 
 	CHECK(g_alpha_ran == 2);
 	CHECK(!g_alpha.is_started());
@@ -282,8 +279,7 @@ OPSY_QEMU_TEST(a_restarted_task_starts_with_no_stop_pending)
 	CHECK(g_alpha.start([] { while (!g_alpha.stop_requested()) opsy::sleep_for(1ms); }));
 	g_alpha.base_priority(opsy::task_priority::normal);
 	g_alpha.request_stop();
-	for (int guard = 0; guard < 200 && g_alpha.is_started(); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return !g_alpha.is_started(); }, 200ms);
 	CHECK(!g_alpha.is_started());
 
 	// Reusing the slot must not inherit the previous request.
@@ -329,8 +325,7 @@ OPSY_QEMU_TEST(a_task_that_has_not_run_far_reports_a_small_high_water)
 	CHECK(g_alpha.stack_size() == 1024 * sizeof(uint32_t));
 
 	(void) g_alpha.kill();
-	for (int guard = 0; guard < 50 && g_alpha.is_started(); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return !g_alpha.is_started(); }, 50ms);
 }
 
 std::atomic<uintptr_t> g_local_address = 0;
@@ -353,8 +348,7 @@ OPSY_QEMU_TEST(a_task_runs_on_the_stack_it_reports)
 	CHECK(end - g_local_address < 256);   // near the end: the stack grows down from it
 
 	(void) g_alpha.kill();
-	for (int guard = 0; guard < 50 && g_alpha.is_started(); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return !g_alpha.is_started(); }, 50ms);
 }
 
 OPSY_QEMU_TEST(the_high_water_is_the_deepest_the_task_went_and_stays_there)
@@ -376,8 +370,7 @@ OPSY_QEMU_TEST(the_high_water_is_the_deepest_the_task_went_and_stays_there)
 	CHECK(g_alpha.stack_high_water() == used);   // the use ended; the mark did not move
 
 	(void) g_alpha.kill();
-	for (int guard = 0; guard < 50 && g_alpha.is_started(); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return !g_alpha.is_started(); }, 50ms);
 }
 
 OPSY_QEMU_TEST(a_restarted_task_measures_from_scratch)
@@ -385,8 +378,7 @@ OPSY_QEMU_TEST(a_restarted_task_measures_from_scratch)
 	g_alpha_ran = 0;
 	CHECK(g_alpha.start([] { (void) use_stack(1800); g_alpha_ran = 1; }));
 	g_alpha.base_priority(opsy::task_priority::highest);
-	for (int guard = 0; guard < 50 && g_alpha.is_started(); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return !g_alpha.is_started(); }, 50ms);
 	CHECK(g_alpha_ran == 1);
 	CHECK(g_alpha.stack_high_water() >= 1800);   // still readable once it ended
 
@@ -396,8 +388,7 @@ OPSY_QEMU_TEST(a_restarted_task_measures_from_scratch)
 	CHECK(g_alpha.stack_high_water() < 512);
 
 	(void) g_alpha.kill();
-	for (int guard = 0; guard < 50 && g_alpha.is_started(); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return !g_alpha.is_started(); }, 50ms);
 }
 
 OPSY_QEMU_TEST(the_idle_task_reports_its_high_water)
@@ -437,8 +428,7 @@ OPSY_QEMU_TEST(the_high_water_can_be_read_from_an_interrupt_handler)
 	CHECK(g_measured == g_alpha.stack_high_water());
 
 	(void) g_alpha.kill();
-	for (int guard = 0; guard < 50 && g_alpha.is_started(); ++guard)
-		opsy::sleep_for(1ms);
+	qemu_test::eventually([] { return !g_alpha.is_started(); }, 50ms);
 }
 
 } // namespace

@@ -9,9 +9,8 @@
  *          takes it and calls the hooks it defines. What they record is in
  *          bench.cpp: bench::mark() keeps the cycle counter at a named point
  *          of the current scenario. The points run between the markers and
- *          cost what they measure, 100 to 130 cycles a wake-up on a
- *          Cortex-M33: an image built with them breaks a path down, one
- *          built without times it.
+ *          cost what they measure (tests/README.md says how much): an image
+ *          built with them breaks a path down, one built without times it.
  ******************************************************************************
  * @see https://github.com/Otatiaro/OpSy
  ******************************************************************************

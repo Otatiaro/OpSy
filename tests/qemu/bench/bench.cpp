@@ -127,7 +127,10 @@ inline uint32_t cycles()
 
 uint32_t    g_begin     = 0;
 std::size_t g_iteration = 0;
-bool        g_measuring = false; ///< between a begin and its end: the hooks mark only then
+/// Between a begin and its end. Read by mark() alone, built with
+/// OPSY_BENCH_POINTS; written outside the timed window either way, before
+/// begin reads the counter and after end has.
+bool        g_measuring = false;
 
 template<scenario S>
 [[gnu::noinline]] void begin()

@@ -45,7 +45,7 @@ inline constexpr opsy::duration poll_period{5};
  * @return Whether @p done held before the budget ran out
  */
 template<typename Predicate>
-bool eventually(Predicate&& done, opsy::duration budget)
+bool eventually(const Predicate& done, opsy::duration budget)
 {
 	for (opsy::duration waited{0}; !done(); waited += poll_period)
 	{

@@ -174,7 +174,9 @@ inline void scheduler::systick_handler()
 	}
 
 	if(dirty)
+	{
 		hook::exit_systick(do_switch());
+	}
 	else
 	{
 		assert(election_stands());
@@ -348,7 +350,9 @@ void scheduler::wake_one(condition_variable& condition)
 		do_switch(); // ask for a switch if needed (released a task with higher priority)
 	}
 	else
+	{
 		assert(election_stands());
+	}
 
 	cortex_m::exchange_basepri(previous);
 }

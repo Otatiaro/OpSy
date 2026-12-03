@@ -14,8 +14,10 @@
  *          The markers are bench::begin<S>() and bench::end<S>(), one pair of
  *          functions per scenario so the trace tells them apart by address.
  *          Each scenario runs bench::iterations times; the image prints the
- *          minimum and the median. For the wake-up from an interrupt, the
- *          hooks in opsy_hooks.hpp add the points in between (bench::mark).
+ *          minimum and the median. Built with OPSY_BENCH_POINTS, the hooks in
+ *          opsy_hooks.hpp add the points in between along the wake-up from an
+ *          interrupt (bench::mark); they run inside the measure, so the image
+ *          that times the paths is built without them.
  *
  *          Two tasks: `driver`, the higher one, runs the scenarios and is the
  *          side that gets woken; `other`, the lower one, is the side that
@@ -88,6 +90,7 @@ constexpr const char* name(scenario s)
 	}
 }
 
+#ifdef OPSY_BENCH_POINTS
 constexpr const char* name(point p)
 {
 	switch (p)
@@ -100,14 +103,17 @@ constexpr const char* name(point p)
 	default:              return "?";
 	}
 }
+#endif
 
 constexpr std::size_t iterations = 8;
 
 /** @brief Cycles per scenario and iteration; stays 0 under QEMU, where the trace is the measure */
 std::array<std::array<uint32_t, iterations>, static_cast<std::size_t>(scenario::count)> results{};
 
+#ifdef OPSY_BENCH_POINTS
 /** @brief Cycles at each point of the last wake-up from an interrupt, relative to its begin */
 std::array<uint32_t, static_cast<std::size_t>(point::count)> points{};
+#endif
 
 /** @brief The core cycle counter on a board; nothing under QEMU, which does not model the DWT */
 inline uint32_t cycles()
@@ -137,6 +143,7 @@ template<scenario S>
 	g_measuring = false;
 }
 
+#ifdef OPSY_BENCH_POINTS
 void mark(point reached)
 {
 	// The semaphores that drive the scenarios go through notify_one too, and
@@ -144,6 +151,7 @@ void mark(point reached)
 	if (g_measuring)
 		points[static_cast<std::size_t>(reached)] = cycles() - g_begin;
 }
+#endif
 
 // ─── The two tasks and what they share ──────────────────────────────────────
 
@@ -288,7 +296,9 @@ void driver()
 		(void) g_queue.pop();
 		end<scenario::queue_from_isr>();
 	});
+#ifdef OPSY_BENCH_POINTS
 	const auto queue_points = points; // before the scenarios below write the points they share
+#endif
 
 	run<scenario::mutex_free>([] {
 		begin<scenario::mutex_free>();
@@ -360,6 +370,7 @@ void driver()
 		qemu::write("\n");
 	}
 
+#ifdef OPSY_BENCH_POINTS
 	// The points along the last queue wake-up, as the hooks saw them.
 	qemu::write("POINTS queue_from_isr");
 	for (std::size_t p = 0; p < static_cast<std::size_t>(point::count); ++p)
@@ -369,7 +380,9 @@ void driver()
 		qemu::write("=");
 		qemu::write_unsigned(queue_points[p]);
 	}
-	qemu::write("\nRESULT: PASS\n");
+	qemu::write("\n");
+#endif
+	qemu::write("RESULT: PASS\n");
 	qemu::exit(0);
 }
 

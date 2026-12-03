@@ -14,6 +14,10 @@ queue**. There is one hardware thread, so exactly one task runs at a
 time, and the highest-priority runnable task is always the one running.
 Tasks of equal priority take turns in the order they became ready: one
 that is preempted or woken goes behind the others, so none starves.
+Releasing a mutex that nobody waits for and that lent no priority leaves
+the ready queue as it was, and elects nothing: an equal waiting behind the
+running task gets no turn from it, only from the next election, when a
+task blocks, wakes or changes priority.
 
 Everything the scheduler owns is static: there is no allocation, and
 `scheduler.cpp` is the only translation unit precisely because it holds

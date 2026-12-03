@@ -889,8 +889,12 @@ OPSY_QEMU_TEST(releasing_one_of_two_held_mutexes_keeps_the_boost_the_other_owes)
 	}));
 	g_low.base_priority(opsy::task_priority::lowest);
 
-	for (int guard = 0; guard < 50 && g_low_ran == 0; ++guard)
-		opsy::sleep_for(1ms);
+	// Polled every 5 ms, not every 1: on the slow core at -O0 a 1 ms sleep
+	// costs most of the two ticks it spans, and the holder, the only other
+	// task, got none of what was left once the wake-up fell right after the
+	// switch to it.
+	for (int guard = 0; guard < 10 && g_low_ran == 0; ++guard)
+		opsy::sleep_for(5ms);
 	CHECK(g_low_ran == 1);
 	CHECK(g_a.is_locked());
 	CHECK(g_b.is_locked());

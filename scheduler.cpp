@@ -374,7 +374,7 @@ void scheduler::take_mutex(mutex& target, task_control_block& task)
 	hook::mutex_taken(target, task);
 }
 
-void scheduler::release_mutex(mutex& target, task_control_block& owner)
+bool scheduler::release_mutex(mutex& target, task_control_block& owner)
 {
 	assert(target.owner_ == &owner);
 
@@ -382,15 +382,18 @@ void scheduler::release_mutex(mutex& target, task_control_block& owner)
 	target.owner_ = nullptr;
 	hook::mutex_released(target, owner);
 
-	hand_over(target);
+	const bool woke = hand_over(target);
 
 	// Releasing may drop an inherited priority — though not necessarily to the
 	// base one, if another held mutex still has waiters of its own. The owner
 	// runs, so it is in ready_, where its place follows its priority.
 	const auto inherited = owner.priority_;
 	recompute_priority(owner);
-	if (owner.priority_ != inherited)
-		requeue(owner);
+	if (owner.priority_ == inherited)
+		return woke;
+
+	requeue(owner);
+	return true;
 }
 
 bool scheduler::hand_over(mutex& released)
@@ -863,7 +866,7 @@ bool scheduler::wait_call(condition_variable& condition, duration timeout)
 		// A real release, waiter and all: another task must be able to
 		// take it while this one sleeps, which is the whole point of
 		// waiting with a mutex held.
-		release_mutex(**held, *current);
+		(void) release_mutex(**held, *current); // the task blocks: suspend_waiting elects anyway
 		hook::mutex_stored_for_task(*current);
 	}
 

@@ -227,8 +227,10 @@ inline void mutex::unlock()
 	const auto previous = cortex_m::exchange_basepri(scheduler::service_call_priority);
 	assert(owner_ == scheduler::current_task()); // std::mutex calls this UB
 
-	scheduler::release_mutex(*this, *scheduler::current_task());
-	scheduler::do_switch();                   // a woken waiter may outrank us
+	// A woken waiter may outrank us, or a dropped priority put us behind an
+	// equal; nothing else changes the election, which stands as it was.
+	if (scheduler::release_mutex(*this, *scheduler::current_task()))
+		scheduler::do_switch();
 
 	cortex_m::exchange_basepri(previous);
 }

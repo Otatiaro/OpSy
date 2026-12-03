@@ -641,8 +641,12 @@ private:
 	 *         task can take it while this one sleeps. The waiter is made the
 	 *         owner here rather than left to race for it, so a task woken from
 	 *         a mutex owns it the moment it runs.
+	 * @return Whether @c ready_ changed: a waiter was made ready, or the
+	 *         owner's priority dropped and moved it. When it did not, the
+	 *         election is the one already made, and @c do_switch has nothing
+	 *         to do.
 	 */
-	static void release_mutex(mutex& target, task_control_block& owner);
+	[[nodiscard]] static bool release_mutex(mutex& target, task_control_block& owner);
 
 	/**
 	 * @brief Puts a task woken from a condition variable back where it belongs,
